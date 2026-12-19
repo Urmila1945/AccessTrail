@@ -25,12 +25,13 @@ async function seed() {
   await mongoose.connect(process.env.MONGODB_URI);
   console.log("Connected. Wiping collections…");
 
-  // Drop all documents — order matters because of indexes
-  await AccessRequest.deleteMany();
-  await Offboarding.deleteMany();
-  await AuditLog.deleteMany();
-  await Tool.deleteMany();
-  await User.deleteMany();
+  // Drop collections directly to bypass immutability guards
+  const db = mongoose.connection.db;
+  const cols = await db.listCollections().toArray();
+  const names = cols.map(c => c.name);
+  for (const col of ["accessrequests","offboardings","auditlogs","tools","users"]) {
+    if (names.includes(col)) await db.collection(col).drop();
+  }
 
   // ── Users ──────────────────────────────────────────────────────────────────
   const [admin, urmila, meera, riya, dev, priya] = await User.insertMany([
@@ -108,6 +109,7 @@ async function seed() {
       status:          "rejected",
       isActive:        false,
       decidedBy:       urmila._id,
+      endDate:         days(30),
       rejectionReason: "Interns do not have access to the production AWS account.",
     },
 
