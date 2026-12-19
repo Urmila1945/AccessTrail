@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-dotenv.config(); // no-op if .env doesn't exist (Render uses dashboard env vars)
+if (process.env.NODE_ENV !== "production") dotenv.config();
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -61,6 +61,5 @@ app.use(notFound);
 app.use(errorHandler);
 
 const port = process.env.PORT || 5000;
-connectDB().then(() =>
-  app.listen(port, () => console.log(`AccessTrail server listening on port ${port}`))
-);
+app.listen(port, () => console.log(`AccessTrail server listening on port ${port}`));
+connectDB();
