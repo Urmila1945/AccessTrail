@@ -1,17 +1,18 @@
 services:
-  # ── Backend — Docker web service ────────────────────────────────────────────
+  # ── Backend — Node web service ──────────────────────────────────────────────
   - type: web
     name: accesstrail-server
-    runtime: docker
-    dockerfilePath: ./server/Dockerfile
-    dockerContext: ./server
+    runtime: node
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: cd server && node server.js
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 10000
       - key: MONGODB_URI
-        sync: false           # paste your MongoDB Atlas URI in Render dashboard
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
@@ -23,9 +24,8 @@ services:
   - type: web
     name: accesstrail-client
     runtime: static
-    rootDir: client
-    buildCommand: npm ci && npm run build
-    staticPublishPath: dist
+    buildCommand: cd client && npm ci && npm run build
+    staticPublishPath: client/dist
     routes:
       - type: rewrite
         source: /api/*
