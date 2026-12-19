@@ -1,106 +1,239 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getPendingApprovals, approveRequest, rejectRequest, grantRequest } from "../api/endpoints.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
+import LeavingBadge from "../components/LeavingBadge.jsx";
+import ConfirmModal from "../components/ConfirmModal.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import Loader from "../components/Loader.jsx";
+import PageHeader from "../components/PageHeader.jsx";
+import Card from "../components/Card.jsx";
+import Btn from "../components/Btn.jsx";
 
 export default function Approvals() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const [requests, setRequests] = useState(null);
-  const [rejectModal, setRejectModal] = useState(null); // { id }
-  const [reason, setReason] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const load = () => getPendingApprovals().then((r) => setRequests(r.data.data));
+  const load = () => getPendingApprovals().then((r) => setRequests(r.data.data || []));
   useEffect(() => { load(); }, []);
 
-  const handle = async (action, id, extra) => {
+  const sameId = (a, b) => Boolean(a && b) && String(a) === String(b);
+
+  const filtered = useMemo(() => {
+    if (!requests) return [];
+    const q = search.trim().toLowerCase();
+    return requests.filter((r) => {
+      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (q) {
+        const name = (r.user?.name || "").toLowerCase();
+        const tool = (r.tool?.name || "").toLowerCase();
+        const reason = (r.reason || "").toLowerCase();
+        if (!name.includes(q) && !tool.includes(q) && !reason.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [requests, search, statusFilter]);
+
+  const act = async (fn, successMsg) => {
+    setBusy(true);
     try {
-      if (action === "approve") await approveRequest(id);
-      if (action === "reject") await rejectRequest(id, { rejectionReason: extra });
-      if (action === "grant") await grantRequest(id);
-      toast(`Request ${action}ed`);
-      load();
+      await fn();
+      toast(successMsg);
+      await load();
     } catch (err) {
-      toast(err.response?.data?.message || "Action failed", "error");
+      toast(err.response?.data?.error?.message || "Action failed.", "error");
+    } finally {
+      setBusy(false);
     }
   };
 
   if (!requests) return <Loader />;
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
-      <h1 className="text-xl font-semibold text-slate-900">Approvals Inbox</h1>
-      <p className="mt-1 text-sm text-slate-500">{requests.length} pending</p>
+    <div className="page-container" style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 40px" }}>
+      <PageHeader
+        title="To review"
+        subtitle={`${requests.length} request${requests.length !== 1 ? "s" : ""} waiting for approval or to be marked as granted.`}
+      />
 
-      {requests.length === 0 ? (
-        <EmptyState message="No pending requests — you're all caught up." />
-      ) : (
-        <div className="mt-6 flex flex-col gap-3">
-          {requests.map((r) => (
-            <div key={r._id} className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-semibold text-slate-900">{r.tool?.name}</p>
-                  <p className="text-xs text-slate-400">
-                    {r.requester?.name} · {r.requester?.department}
-                  </p>
-                  <p className="mt-2 text-sm text-slate-600">{r.reason}</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Until {new Date(r.endDate).toLocaleDateString()}
-                  </p>
-                </div>
-                <StatusBadge status={r.status} />
-              </div>
-              <div className="mt-4 flex gap-2">
-                {r.status === "requested" && (
-                  <>
-                    <button
-                      onClick={() => handle("approve", r._id)}
-                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >Approve</button>
-                    <button
-                      onClick={() => { setRejectModal({ id: r._id }); setReason(""); }}
-                      className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100"
-                    >Reject</button>
-                  </>
-                )}
-                {r.status === "approved" && (
-                  <button
-                    onClick={() => handle("grant", r._id)}
-                    className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700"
-                  >Mark Granted</button>
-                )}
-              </div>
-            </div>
-          ))}
+      {requests.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
+          <input
+            type="search"
+            className="at-input"
+            placeholder="Search by person, tool, or reason…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search requests to review"
+            style={{ maxWidth: 320, padding: "9px 13px", fontSize: 13 }}
+          />
+          <select
+            className="at-input"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+            style={{ maxWidth: 190, padding: "9px 13px", fontSize: 13 }}
+          >
+            <option value="all">All pending</option>
+            <option value="requested">Waiting approval</option>
+            <option value="approved">Approved (to grant)</option>
+          </select>
         </div>
       )}
 
-      {/* Reject modal */}
-      {rejectModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="font-semibold text-slate-900">Rejection Reason</h2>
-            <textarea
-              rows={3} value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-              placeholder="Explain why this request is being rejected…"
-            />
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setRejectModal(null)} className="text-sm text-slate-500 hover:text-slate-700">Cancel</button>
-              <button
-                onClick={async () => {
-                  if (!reason.trim()) return toast("Reason required", "error");
-                  await handle("reject", rejectModal.id, reason);
-                  setRejectModal(null);
-                }}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-              >Confirm Reject</button>
-            </div>
+      {requests.length === 0 ? (
+        <EmptyState message="Nothing waiting for review right now. New requests for your tools will appear here." />
+      ) : filtered.length === 0 ? (
+        <EmptyState message="No requests match your current search or filter." />
+      ) : (
+        <Card>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  <th>Tool</th>
+                  <th>Reason</th>
+                  <th>Until</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((r) => {
+                  const ownerId = r?.tool?.owner?._id || r?.tool?.owner;
+                  const isToolOwner = sameId(ownerId, user?._id);
+                  const isSelf = sameId(r?.user?._id, user?._id);
+                  const canDecide = isToolOwner && !isSelf;
+                  const isLeaving = r.user?.status === "offboarding";
+
+                  return (
+                    <tr key={r._id}>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 500, color: "var(--color-text-primary)", fontSize: 14 }}>
+                            {r.user?.name || "Unknown user"}
+                          </span>
+                          {isLeaving && <LeavingBadge />}
+                        </div>
+                        <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "2px 0 0" }}>
+                          {r.user?.email}
+                        </p>
+                      </td>
+                      <td>
+                        <p style={{ fontSize: 13.5, color: "var(--color-text-primary)", fontWeight: 500, margin: 0 }}>
+                          {r.tool?.name}
+                        </p>
+                        {r.tool?.owner?.name && user?.role === "admin" && (
+                          <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "2px 0 0" }}>
+                            Owner: {r.tool.owner.name}
+                          </p>
+                        )}
+                      </td>
+                      <td style={{ fontSize: 13, color: "var(--color-text-secondary)", maxWidth: 230 }}>
+                        <span
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                          }}
+                        >
+                          {r.reason}
+                        </span>
+                      </td>
+                      <td className="tabular" style={{ fontSize: 13, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>
+                        {r.endDate ? new Date(r.endDate).toLocaleDateString() : "—"}
+                      </td>
+                      <td>
+                        <StatusBadge status={r.status} />
+                      </td>
+                      <td>
+                        {!canDecide ? (
+                          <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                            {isSelf ? "Own request" : "Owner decides"}
+                          </span>
+                        ) : (
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {r.status === "requested" && (
+                              <>
+                                <Btn
+                                  variant="primary"
+                                  disabled={busy}
+                                  style={{ padding: "6px 12px", fontSize: 12 }}
+                                  onClick={() => act(() => approveRequest(r._id), "Request approved.")}
+                                >
+                                  Approve
+                                </Btn>
+                                <Btn
+                                  variant="danger"
+                                  disabled={busy}
+                                  style={{ padding: "6px 12px", fontSize: 12 }}
+                                  onClick={() => setRejectTarget(r)}
+                                >
+                                  Reject
+                                </Btn>
+                              </>
+                            )}
+                            {r.status === "approved" && (
+                              <>
+                                <Btn
+                                  variant="green"
+                                  disabled={busy}
+                                  style={{ padding: "6px 12px", fontSize: 12 }}
+                                  onClick={() =>
+                                    act(() => grantRequest(r._id), "Access marked as granted.")
+                                  }
+                                >
+                                  Mark as granted
+                                </Btn>
+                                <Btn
+                                  variant="danger"
+                                  disabled={busy}
+                                  style={{ padding: "6px 12px", fontSize: 12 }}
+                                  onClick={() => setRejectTarget(r)}
+                                >
+                                  Reject
+                                </Btn>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
+        </Card>
+      )}
+
+      {rejectTarget && (
+        <ConfirmModal
+          title="Reject access request?"
+          message={`Reject ${rejectTarget.user?.name}'s request for ${rejectTarget.tool?.name}. A written reason is required and shown to the requester.`}
+          confirmLabel="Reject request"
+          confirmVariant="danger"
+          requireReason
+          reasonLabel="Rejection reason"
+          reasonPlaceholder="e.g. Access requires manager sign-off or a shorter end date."
+          minReasonLength={5}
+          busy={busy}
+          onConfirm={(reason) => {
+            act(
+              () => rejectRequest(rejectTarget._id, { rejectionReason: reason }),
+              "Request rejected."
+            ).then(() => setRejectTarget(null));
+          }}
+          onCancel={() => setRejectTarget(null)}
+        />
       )}
     </div>
   );

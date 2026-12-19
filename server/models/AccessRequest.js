@@ -1,39 +1,50 @@
 import mongoose from "mongoose";
 
-const statusHistorySchema = new mongoose.Schema(
+const renewalSchema = new mongoose.Schema(
   {
-    status: { type: String, required: true },
-    at: { type: Date, default: Date.now },
-    by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-    note: { type: String },
+    // snapshot of the previous end date before this renewal
+    previousEndDate: { type: Date, required: true },
+    newEndDate:      { type: Date, required: true },
+    renewedBy:       { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    renewedAt:       { type: Date, default: Date.now },
   },
   { _id: false }
 );
 
 const accessRequestSchema = new mongoose.Schema(
   {
-    requester: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    tool: { type: mongoose.Schema.Types.ObjectId, ref: "Tool", required: true },
-    reason: { type: String, required: true, minlength: 20 },
+    user:      { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    tool:      { type: mongoose.Schema.Types.ObjectId, ref: "Tool", required: true },
+    reason:    { type: String, required: true, minlength: 10 },
+    // Calendar end date — stored as UTC midnight
+    endDate:   { type: Date, required: true },
     status: {
       type: String,
       enum: ["requested", "approved", "rejected", "granted", "revoked"],
       default: "requested",
     },
-    approver: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-    rejectionReason: { type: String, default: null },
-    startDate: { type: Date },
-    endDate: { type: Date },
-    grantedAt: { type: Date },
-    revokedAt: { type: Date },
-    statusHistory: [statusHistorySchema],
+    // true only while status is "granted" — used by the partial unique index
+    isActive:       { type: Boolean, default: false },
+    decidedBy:      { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    grantedAt:      { type: Date, default: null },
+    revokedAt:      { type: Date, default: null },
+    rejectionReason:{ type: String, default: null },
+    renewals:       { type: [renewalSchema], default: [] },
+    notes:          { type: String, default: "" },
   },
   { timestamps: true }
 );
 
-// Compound indexes for common query patterns
-accessRequestSchema.index({ tool: 1, status: 1 });       // owner approval inbox
-accessRequestSchema.index({ requester: 1, status: 1 });  // employee my-access view
-accessRequestSchema.index({ endDate: 1 });                // expiry/overdue scans
+// Fast lookups for the approval inbox and my-access view
+accessRequestSchema.index({ tool: 1, status: 1 });
+accessRequestSchema.index({ user: 1, status: 1 });
+accessRequestSchema.index({ endDate: 1 });
+
+// Enforce: only one active (granted) access per user+tool at the DB level.
+// partialFilterExpression limits the index to documents where isActive is true.
+accessRequestSchema.index(
+  { user: 1, tool: 1 },
+  { unique: true, partialFilterExpression: { isActive: true } }
+);
 
 export default mongoose.model("AccessRequest", accessRequestSchema);

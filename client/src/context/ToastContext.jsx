@@ -6,36 +6,46 @@ export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
 
   const toast = useCallback((message, type = "success") => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3500);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3600);
   }, []);
 
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-xl backdrop-blur ${
-              t.type === "error"
-                ? "bg-slate-900 border-rose-500/40 text-slate-200"
-                : "bg-slate-900 border-emerald-500/40 text-slate-200"
-            }`}
-          >
-            {t.type === "error" ? (
-              <svg className="w-4 h-4 text-rose-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            ) : (
-              <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-              </svg>
-            )}
-            {t.message}
-          </div>
-        ))}
+      <div
+        aria-live="polite"
+        style={{
+          position: "fixed",
+          bottom: 20,
+          right: 20,
+          zIndex: 200,
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          maxWidth: 360,
+        }}
+      >
+        {toasts.map((t) => {
+          const isErr = t.type === "error";
+          return (
+            <div
+              key={t.id}
+              style={{
+                padding: "10px 14px",
+                borderRadius: 4,
+                fontSize: 13,
+                fontWeight: 500,
+                color: isErr ? "#fef1f0" : "#f8fafc",
+                background: isErr ? "#912018" : "#1b2430",
+                border: isErr ? "1px solid #b42318" : "1px solid #2a3544",
+              }}
+            >
+              {t.message}
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

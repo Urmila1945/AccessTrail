@@ -3,13 +3,136 @@ import { getExpiring, getOverdue, renewRequest, revokeRequest } from "../api/end
 import { useToast } from "../context/ToastContext.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import Loader from "../components/Loader.jsx";
+import LeaseBar from "../components/LeaseBar.jsx";
+import PageHeader from "../components/PageHeader.jsx";
+import Card from "../components/Card.jsx";
+import Btn from "../components/Btn.jsx";
+
+/* Inline renew modal */
+function RenewModal({ currentEnd, onConfirm, onCancel }) {
+  const [date, setDate] = useState("");
+  const min = new Date(currentEnd);
+  min.setDate(min.getDate() + 1);
+  const minStr = min.toISOString().split("T")[0];
+
+  return (
+    <div style={{
+      position: "fixed", inset: 0, zIndex: 100,
+      background: "rgba(36, 22, 69, 0.36)", backdropFilter: "blur(6px)",
+      display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+    }}>
+      <div style={{
+        width: "100%", maxWidth: 380, borderRadius: 16,
+        background: "#fff", padding: "28px",
+        border: "1px solid rgba(167,139,250,0.2)",
+        boxShadow: "0 8px 40px rgba(30,27,75,0.2)",
+      }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: "#1e1b4b", marginBottom: 6 }}>
+          Renew access
+        </h2>
+        <p style={{ fontSize: 13, color: "#7c6fcd", marginBottom: 16 }}>
+          New end date must be after the current end date
+          ({new Date(currentEnd).toLocaleDateString()}).
+        </p>
+        <label style={{ fontSize: 12, fontWeight: 600, color: "#4c1d95", display: "block", marginBottom: 6 }}>
+          New end date
+        </label>
+        <input
+          type="date" value={date} min={minStr}
+          onChange={(e) => setDate(e.target.value)}
+          style={{
+            width: "100%", padding: "10px 12px", borderRadius: 8,
+            border: "1px solid rgba(167,139,250,0.3)",
+            fontSize: 13, color: "#1e1b4b", fontFamily: "inherit",
+            outline: "none", boxSizing: "border-box",
+          }}
+          onFocus={e => e.target.style.borderColor = "#8b5cf6"}
+          onBlur={e => e.target.style.borderColor = "rgba(167,139,250,0.3)"}
+        />
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
+          <Btn variant="ghost" onClick={onCancel}>Cancel</Btn>
+          <Btn variant="primary" onClick={() => date && onConfirm(date)}>Confirm renewal</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, rows, onRevoke, onRenew, accentColor }) {
+  if (rows.length === 0) return null;
+  return (
+    <div style={{ marginBottom: 32 }}>
+      <p style={{
+        fontSize: 11, fontWeight: 600, color: accentColor,
+        textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10,
+      }}>
+        {title} · {rows.length}
+      </p>
+      <Card>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ borderBottom: "1px solid rgba(167,139,250,0.15)" }}>
+              {["Employee", "Tool", "End date", "Lease", "Actions"].map((h) => (
+                <th key={h} style={{
+                  padding: "10px 16px", textAlign: "left",
+                  fontSize: 11, fontWeight: 600, color: "#7c6fcd",
+                  background: "rgba(245,243,255,0.6)",
+                  textTransform: "uppercase", letterSpacing: "0.05em",
+                }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r._id} style={{
+                borderBottom: i < rows.length - 1
+                  ? "1px solid rgba(167,139,250,0.08)" : "none",
+              }}>
+                <td style={{ padding: "12px 16px" }}>
+                  <p style={{ fontWeight: 600, color: "#1e1b4b", fontSize: 14 }}>
+                    {r.requester?.name}
+                  </p>
+                </td>
+                <td style={{ padding: "12px 16px", fontSize: 13, color: "#4c1d95", fontWeight: 500 }}>
+                  {r.tool?.name}
+                </td>
+                <td className="tabular" style={{
+                  padding: "12px 16px", fontSize: 12.5, color: "#64518f",
+                  whiteSpace: "nowrap",
+                }}>
+                  {new Date(r.endDate).toLocaleDateString()}
+                </td>
+                <td style={{ padding: "12px 16px", minWidth: 200 }}>
+                  {r.grantedAt && (
+                    <LeaseBar grantedAt={r.grantedAt} endDate={r.endDate} />
+                  )}
+                </td>
+                <td style={{ padding: "12px 16px" }}>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Btn variant="amber" style={{ padding: "6px 12px", fontSize: 12 }}
+                      onClick={() => onRenew(r)}>
+                      Renew
+                    </Btn>
+                    <Btn variant="danger" style={{ padding: "6px 12px", fontSize: 12 }}
+                      onClick={() => onRevoke(r._id)}>
+                      Revoke access
+                    </Btn>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}
 
 export default function Expiring() {
   const { toast } = useToast();
   const [expiring, setExpiring] = useState(null);
-  const [overdue, setOverdue] = useState(null);
-  const [renewModal, setRenewModal] = useState(null);
-  const [newDate, setNewDate] = useState("");
+  const [overdue, setOverdue]   = useState(null);
+  const [renewTarget, setRenewTarget] = useState(null); // { id, endDate }
 
   const load = () => {
     getExpiring(7).then((r) => setExpiring(r.data.data));
@@ -18,94 +141,57 @@ export default function Expiring() {
   useEffect(() => { load(); }, []);
 
   const handleRevoke = async (id) => {
-    try {
-      await revokeRequest(id);
-      toast("Access revoked");
-      load();
-    } catch (err) {
-      toast(err.response?.data?.message || "Failed", "error");
-    }
+    try { await revokeRequest(id); toast("Access revoked"); load(); }
+    catch (err) { toast(err.response?.data?.error?.message || "Failed", "error"); }
   };
 
-  const handleRenew = async () => {
-    if (!newDate) return toast("Pick a date", "error");
+  const handleRenew = async (date) => {
     try {
-      await renewRequest(renewModal, { newEndDate: newDate });
+      await renewRequest(renewTarget.id, { newEndDate: date });
       toast("Access renewed");
-      setRenewModal(null);
+      setRenewTarget(null);
       load();
     } catch (err) {
-      toast(err.response?.data?.message || "Failed", "error");
+      toast(err.response?.data?.error?.message || "Failed", "error");
     }
   };
 
   if (!expiring || !overdue) return <Loader />;
 
-  const Row = ({ r }) => (
-    <tr className="border-t border-slate-100 hover:bg-slate-50">
-      <td className="px-4 py-3 text-sm font-medium text-slate-900">{r.requester?.name}</td>
-      <td className="px-4 py-3 text-sm text-slate-600">{r.tool?.name}</td>
-      <td className="px-4 py-3 text-sm text-slate-500">{new Date(r.endDate).toLocaleDateString()}</td>
-      <td className="px-4 py-3">
-        <div className="flex gap-2">
-          <button
-            onClick={() => { setRenewModal(r._id); setNewDate(""); }}
-            className="rounded bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100"
-          >Renew</button>
-          <button
-            onClick={() => handleRevoke(r._id)}
-            className="rounded bg-red-50 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-100"
-          >Revoke</button>
-        </div>
-      </td>
-    </tr>
-  );
-
-  const Table = ({ rows, title, empty }) => (
-    <div className="mt-8">
-      <h2 className="mb-3 text-sm font-semibold text-slate-700">{title}</h2>
-      {rows.length === 0 ? <EmptyState message={empty} /> : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-left">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Employee</th>
-                <th className="px-4 py-3">Tool</th>
-                <th className="px-4 py-3">End Date</th>
-                <th className="px-4 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody>{rows.map((r) => <Row key={r._id} r={r} />)}</tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
+  const total = overdue.length + expiring.length;
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
-      <h1 className="text-xl font-semibold text-slate-900">Expiring & Overdue Access</h1>
-      <Table rows={overdue} title="Overdue" empty="No overdue access — great!" />
-      <Table rows={expiring} title="Expiring in 7 days" empty="Nothing expiring soon." />
+    <div className="page-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "32px 40px" }}>
+      <PageHeader
+        title="Expiring & overdue access"
+        subtitle={total === 0 ? "Everything looks good." : `${total} item${total !== 1 ? "s" : ""} need attention`}
+      />
 
-      {renewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="font-semibold text-slate-900">Renew Access</h2>
-            <input
-              type="date" value={newDate}
-              min={new Date().toISOString().split("T")[0]}
-              onChange={(e) => setNewDate(e.target.value)}
-              className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-            />
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setRenewModal(null)} className="text-sm text-slate-500">Cancel</button>
-              <button onClick={handleRenew} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
-                Confirm Renew
-              </button>
-            </div>
-          </div>
-        </div>
+      {total === 0 && (
+        <EmptyState message="No access is overdue or expiring in the next 7 days." />
+      )}
+
+      <Section
+        title="Overdue"
+        rows={overdue}
+        accentColor="#dc2626"
+        onRevoke={handleRevoke}
+        onRenew={(r) => setRenewTarget({ id: r._id, endDate: r.endDate })}
+      />
+      <Section
+        title="Expiring in 7 days"
+        rows={expiring}
+        accentColor="#d97706"
+        onRevoke={handleRevoke}
+        onRenew={(r) => setRenewTarget({ id: r._id, endDate: r.endDate })}
+      />
+
+      {renewTarget && (
+        <RenewModal
+          currentEnd={renewTarget.endDate}
+          onConfirm={handleRenew}
+          onCancel={() => setRenewTarget(null)}
+        />
       )}
     </div>
   );

@@ -1,0 +1,87 @@
+/* tokens.css — flat cool grey workspace, dark slate sidebar, one teal accent */
+
+:root {
+  /* ── Page & surfaces ─────────────────────────────────────────────────── */
+  --color-page:           #f4f6f8;   /* cool light grey page */
+  --color-page-2:         #eceff3;
+  --color-surface:        #ffffff;   /* flat white working surface */
+  --color-surface-solid:  #ffffff;
+  --color-surface-2:      #f8f9fb;   /* table header / subtle inset */
+  --color-surface-tint:   #eef2f5;
+  --color-border:         #d8dfe6;   /* thin crisp rule */
+  --color-border-strong:  #bec8d3;
+  --color-border-soft:    #e6ebf0;
+
+  /* ── Sidebar (dark slate) ────────────────────────────────────────────── */
+  --color-sidebar-bg:     #1b2430;
+  --color-sidebar-border: #2a3544;
+  --color-sidebar-text:   #c7d1dc;
+  --color-sidebar-muted:  #8d9aab;
+  --color-sidebar-active: #ffffff;
+  --color-sidebar-hover:  #253140;
+
+  /* ── Text hierarchy ──────────────────────────────────────────────────── */
+  --color-text-primary:   #17212b;
+  --color-text-secondary: #43505e;
+  --color-text-muted:     #606f7f;
+  --color-text-subtle:    #7b8896;
+
+  /* ── Single accent: teal ─────────────────────────────────────────────── */
+  --color-accent:         #0f766e;
+  --color-accent-hover:   #0d635c;
+  --color-accent-light:   #e9f5f4;
+  --color-accent-border:  #b8dfdc;
+  --color-accent-dark:    #0b4f4a;
+  --color-accent-grad:    #0f766e;   /* flat — no gradient */
+
+  /* ── Semantic colors (amber = expiring soon, red = overdue) ─────────── */
+  --color-amber:          #9a5b00;
+  --color-amber-bright:   #b46a00;
+  --color-amber-light:    #fef6e7;
+  --color-amber-border:   #e8c78a;
+
+  --color-red:            #b42318;
+  --color-red-bright:     #c43227;
+  --color-red-light:      #fef1f0;
+  --color-red-border:     #e8b4af;
+
+  --color-green:          #1f6f4a;
+  --color-green-bright:   #1f6f4a;
+  --color-green-light:    #edf7f2;
+  --color-green-border:   #b5dcc8;
+
+  --color-slate-badge:    #475467;
+  --color-slate-light:    #f2f4f7;
+  --color-slate-border:   #d0d5dd;
+
+  /* ── Typography ──────────────────────────────────────────────────────── */
+  --font-sans:      "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-condensed: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, sans-serif;
+
+  /* ── Spacing scale ───────────────────────────────────────────────────── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-10: 40px;
+
+  /* ── Varied functional radii (not one radius everywhere) ─────────────── */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-full: 999px;
+
+  /* ── Layout ──────────────────────────────────────────────────────────── */
+  --sidebar-w: 224px;
+
+  /* ── Shadows (minimal — hairline borders do the work) ────────────────── */
+  --shadow-xs:      none;
+  --shadow-card:    none;
+  --shadow-card-lg: 0 8px 24px rgba(23, 33, 43, 0.14);
+  --shadow-glow:    none;
+  --shadow-glow-lg: none;
+}

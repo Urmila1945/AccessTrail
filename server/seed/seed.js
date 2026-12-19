@@ -1,203 +1,158 @@
 /**
- * Run: node --env-file=.env seed/seed.js  (from server/)
- * Wipes the 5 collections and re-inserts a deterministic dataset.
+ * Seed script — wipes and re-inserts a deterministic dataset.
+ * Run from server/: node --env-file=../.env seed/seed.js
+ * Refuses to run in production.
  */
 import "dotenv/config";
 import mongoose from "mongoose";
-import bcrypt from "bcryptjs";
+import bcrypt   from "bcryptjs";
 
-import User from "../models/User.js";
-import Tool from "../models/Tool.js";
+import User          from "../models/User.js";
+import Tool          from "../models/Tool.js";
 import AccessRequest from "../models/AccessRequest.js";
-import Offboarding from "../models/Offboarding.js";
-import AuditLog from "../models/AuditLog.js";
+import Offboarding   from "../models/Offboarding.js";
+import AuditLog      from "../models/AuditLog.js";
+
+if (process.env.NODE_ENV === "production") {
+  console.error("Seed refused: NODE_ENV is production");
+  process.exit(1);
+}
 
 const hash = (pw) => bcrypt.hashSync(pw, 10);
-
-const now = new Date();
-const daysFromNow = (d) => new Date(now.getTime() + d * 86_400_000);
+const days = (n) => new Date(Date.now() + n * 86_400_000);
 
 async function seed() {
   await mongoose.connect(process.env.MONGODB_URI);
   console.log("Connected. Wiping collections…");
 
-  await Promise.all([
-    User.deleteMany(),
-    Tool.deleteMany(),
-    AccessRequest.deleteMany(),
-    Offboarding.deleteMany(),
-    AuditLog.deleteMany(),
+  // Drop all documents — order matters because of indexes
+  await AccessRequest.deleteMany();
+  await Offboarding.deleteMany();
+  await AuditLog.deleteMany();
+  await Tool.deleteMany();
+  await User.deleteMany();
+
+  // ── Users ──────────────────────────────────────────────────────────────────
+  const [admin, urmila, meera, riya, dev, priya] = await User.insertMany([
+    { name: "Admin User",    email: "admin@accesstrail.dev",  passwordHash: hash("Admin@123"),  role: "admin",    department: "IT" },
+    { name: "Urmila Sharma", email: "urmila@accesstrail.dev", passwordHash: hash("Urmila@123"), role: "owner",    department: "Infrastructure" },
+    { name: "Meera Nair",    email: "meera@accesstrail.dev",  passwordHash: hash("Meera@123"),  role: "owner",    department: "Engineering" },
+    { name: "Riya Patel",   email: "riya@accesstrail.dev",  passwordHash: hash("Riya@123"),   role: "employee", department: "Design" },
+    { name: "Dev Kumar",    email: "dev@accesstrail.dev",   passwordHash: hash("Dev@123"),    role: "employee", department: "Engineering" },
+    { name: "Priya Singh",  email: "priya@accesstrail.dev", passwordHash: hash("Priya@123"),  role: "employee", department: "Marketing" },
   ]);
 
-  // ── Users ────────────────────────────────────────────────────────────────
-  const [admin, arjun, meera, riya, dev] = await User.insertMany([
-    {
-      name: "Admin User",
-      email: "admin@accesstrail.dev",
-      passwordHash: hash("Admin@123"),
-      role: "admin",
-      department: "IT",
-    },
-    {
-      name: "Arjun Sharma",
-      email: "arjun@accesstrail.dev",
-      passwordHash: hash("Arjun@123"),
-      role: "owner",
-      department: "Infrastructure",
-    },
-    {
-      name: "Meera Nair",
-      email: "meera@accesstrail.dev",
-      passwordHash: hash("Meera@123"),
-      role: "owner",
-      department: "Engineering",
-    },
-    {
-      name: "Riya Patel",
-      email: "riya@accesstrail.dev",
-      passwordHash: hash("Riya@123"),
-      role: "employee",
-      department: "Design",
-    },
-    {
-      name: "Dev Kumar",
-      email: "dev@accesstrail.dev",
-      passwordHash: hash("Dev@123"),
-      role: "employee",
-      department: "Engineering",
-    },
+  // ── Tools ──────────────────────────────────────────────────────────────────
+  // Tool.name has a case-insensitive unique index; owner references User._id
+  const [postgres, aws, github, figma, slack] = await Tool.insertMany([
+    { name: "PostgreSQL Production", description: "Primary production database cluster.",      owner: urmila._id },
+    { name: "AWS Console",           description: "AWS management console — prod account.",    owner: urmila._id },
+    { name: "GitHub Organisation",   description: "Source code repositories.",                 owner: meera._id },
+    { name: "Figma Workspace",       description: "Design system and product mockups.",        owner: meera._id },
+    { name: "Slack Workspace",       description: "Company-wide messaging and notifications.", owner: meera._id },
   ]);
 
-  // ── Tools ─────────────────────────────────────────────────────────────────
-  const [postgres, aws, github, figma] = await Tool.insertMany([
-    {
-      name: "PostgreSQL Production",
-      category: "database",
-      description: "Primary production database cluster.",
-      ownerUser: arjun._id,
-    },
-    {
-      name: "AWS Console",
-      category: "cloud",
-      description: "AWS management console — prod account.",
-      ownerUser: arjun._id,
-    },
-    {
-      name: "GitHub Organisation",
-      category: "repo",
-      description: "Source code repositories.",
-      ownerUser: meera._id,
-    },
-    {
-      name: "Figma Workspace",
-      category: "design",
-      description: "Design system and product mockups.",
-      ownerUser: meera._id,
-    },
-  ]);
-
-  // ── Access Requests ───────────────────────────────────────────────────────
-  // Helper to build a statusHistory entry
-  const hist = (status, by, note) => ({ status, at: new Date(), by, note });
-
+  // ── Access Requests ────────────────────────────────────────────────────────
+  // isActive must be true only for status === "granted" (partial unique index)
   await AccessRequest.insertMany([
-    // 1. Riya → Figma: GRANTED, expires in 3 days (expiring-soon)
+    // 1. Riya → Figma: GRANTED, expires in 4 days (expiring soon)
     {
-      requester: riya._id,
-      tool: figma._id,
-      reason: "Need Figma access to work on the onboarding redesign project.",
-      status: "granted",
-      approver: meera._id,
-      startDate: daysFromNow(-10),
-      endDate: daysFromNow(3),
-      grantedAt: daysFromNow(-9),
-      statusHistory: [
-        hist("requested", riya._id),
-        hist("approved", meera._id, "Approved for onboarding project."),
-        hist("granted", meera._id),
-      ],
+      user:      riya._id,
+      tool:      figma._id,
+      reason:    "Need Figma access to work on the onboarding redesign project.",
+      status:    "granted",
+      isActive:  true,
+      decidedBy: meera._id,
+      endDate:   days(4),
+      grantedAt: days(-10),
     },
 
-    // 2. Riya → GitHub: GRANTED, endDate in the past → OVERDUE
+    // 2. Riya → GitHub: GRANTED, end date in the past → OVERDUE
     {
-      requester: riya._id,
-      tool: github._id,
-      reason: "Require GitHub access to submit pull requests for the intern project.",
-      status: "granted",
-      approver: meera._id,
-      startDate: daysFromNow(-30),
-      endDate: daysFromNow(-2), // already past → overdue
-      grantedAt: daysFromNow(-29),
-      statusHistory: [
-        hist("requested", riya._id),
-        hist("approved", meera._id),
-        hist("granted", meera._id),
-      ],
+      user:      riya._id,
+      tool:      github._id,
+      reason:    "Require GitHub access to submit pull requests for the intern project.",
+      status:    "granted",
+      isActive:  true,
+      decidedBy: meera._id,
+      endDate:   days(-3),
+      grantedAt: days(-30),
     },
 
     // 3. Dev → AWS: APPROVED (waiting to be granted)
     {
-      requester: dev._id,
-      tool: aws._id,
-      reason: "Need AWS Console access to set up the staging environment for the new service.",
-      status: "approved",
-      approver: arjun._id,
-      startDate: daysFromNow(0),
-      endDate: daysFromNow(30),
-      statusHistory: [
-        hist("requested", dev._id),
-        hist("approved", arjun._id, "Staging access approved."),
-      ],
+      user:      dev._id,
+      tool:      aws._id,
+      reason:    "Need AWS Console access to set up the staging environment for the new service.",
+      status:    "approved",
+      isActive:  false,
+      decidedBy: urmila._id,
+      endDate:   days(30),
     },
 
     // 4. Dev → PostgreSQL: REQUESTED (pending approval)
     {
-      requester: dev._id,
-      tool: postgres._id,
-      reason: "Need read access to PostgreSQL to debug a data pipeline issue in production.",
-      status: "requested",
-      startDate: daysFromNow(0),
-      endDate: daysFromNow(14),
-      statusHistory: [hist("requested", dev._id)],
+      user:    dev._id,
+      tool:    postgres._id,
+      reason:  "Need read access to PostgreSQL to debug a data pipeline issue in production.",
+      status:  "requested",
+      isActive: false,
+      endDate: days(14),
     },
 
     // 5. Riya → AWS: REJECTED
     {
-      requester: riya._id,
-      tool: aws._id,
-      reason: "Requesting AWS access to review cloud cost dashboards for intern report.",
-      status: "rejected",
-      approver: arjun._id,
+      user:            riya._id,
+      tool:            aws._id,
+      reason:          "Requesting AWS access to review cloud cost dashboards for intern report.",
+      status:          "rejected",
+      isActive:        false,
+      decidedBy:       urmila._id,
       rejectionReason: "Interns do not have access to the production AWS account.",
-      statusHistory: [
-        hist("requested", riya._id),
-        hist("rejected", arjun._id, "Interns do not have access to the production AWS account."),
-      ],
+    },
+
+    // 6. Priya → Slack: GRANTED, expires in 60 days (healthy)
+    {
+      user:      priya._id,
+      tool:      slack._id,
+      reason:    "Need Slack access for cross-team communication on the Q3 campaign.",
+      status:    "granted",
+      isActive:  true,
+      decidedBy: meera._id,
+      endDate:   days(60),
+      grantedAt: days(-5),
     },
   ]);
 
-  // ── Audit log entries (mirrors the request history above) ─────────────────
+  // ── Audit log ──────────────────────────────────────────────────────────────
+  // Use the correct AuditLog schema fields: action, actor, actorName, message
   await AuditLog.insertMany([
-    { actor: admin._id, action: "user_created", targetType: "User", targetId: arjun._id, meta: { name: arjun.name } },
-    { actor: admin._id, action: "user_created", targetType: "User", targetId: meera._id, meta: { name: meera.name } },
-    { actor: admin._id, action: "user_created", targetType: "User", targetId: riya._id,  meta: { name: riya.name } },
-    { actor: admin._id, action: "user_created", targetType: "User", targetId: dev._id,   meta: { name: dev.name } },
-    { actor: admin._id, action: "tool_created", targetType: "Tool", targetId: postgres._id, meta: { name: postgres.name } },
-    { actor: admin._id, action: "tool_created", targetType: "Tool", targetId: aws._id,      meta: { name: aws.name } },
-    { actor: admin._id, action: "tool_created", targetType: "Tool", targetId: github._id,   meta: { name: github.name } },
-    { actor: admin._id, action: "tool_created", targetType: "Tool", targetId: figma._id,    meta: { name: figma.name } },
+    { action: "user_created",  actor: admin._id, actorName: admin.name, subject: urmila._id, subjectName: urmila.name, message: `${admin.name} created user ${urmila.name} with role owner` },
+    { action: "user_created",  actor: admin._id, actorName: admin.name, subject: meera._id, subjectName: meera.name, message: `${admin.name} created user ${meera.name} with role owner` },
+    { action: "user_created",  actor: admin._id, actorName: admin.name, subject: riya._id,  subjectName: riya.name,  message: `${admin.name} created user ${riya.name} with role employee` },
+    { action: "user_created",  actor: admin._id, actorName: admin.name, subject: dev._id,   subjectName: dev.name,   message: `${admin.name} created user ${dev.name} with role employee` },
+    { action: "user_created",  actor: admin._id, actorName: admin.name, subject: priya._id, subjectName: priya.name, message: `${admin.name} created user ${priya.name} with role employee` },
+    { action: "tool_created",  actor: admin._id, actorName: admin.name, tool: postgres._id, toolName: postgres.name, message: `${admin.name} created tool "${postgres.name}"` },
+    { action: "tool_created",  actor: admin._id, actorName: admin.name, tool: aws._id,      toolName: aws.name,      message: `${admin.name} created tool "${aws.name}"` },
+    { action: "tool_created",  actor: admin._id, actorName: admin.name, tool: github._id,   toolName: github.name,   message: `${admin.name} created tool "${github.name}"` },
+    { action: "tool_created",  actor: admin._id, actorName: admin.name, tool: figma._id,    toolName: figma.name,    message: `${admin.name} created tool "${figma.name}"` },
+    { action: "tool_created",  actor: admin._id, actorName: admin.name, tool: slack._id,    toolName: slack.name,    message: `${admin.name} created tool "${slack.name}"` },
+    { action: "access_requested", actor: riya._id,  actorName: riya.name,  subject: riya._id,  subjectName: riya.name,  tool: figma._id,    toolName: figma.name,    message: `${riya.name} requested access to "${figma.name}"` },
+    { action: "access_granted",   actor: meera._id, actorName: meera.name, subject: riya._id,  subjectName: riya.name,  tool: figma._id,    toolName: figma.name,    message: `${meera.name} granted ${riya.name} access to "${figma.name}"` },
+    { action: "access_requested", actor: riya._id,  actorName: riya.name,  subject: riya._id,  subjectName: riya.name,  tool: github._id,   toolName: github.name,   message: `${riya.name} requested access to "${github.name}"` },
+    { action: "access_granted",   actor: meera._id, actorName: meera.name, subject: riya._id,  subjectName: riya.name,  tool: github._id,   toolName: github.name,   message: `${meera.name} granted ${riya.name} access to "${github.name}"` },
+    { action: "access_rejected",  actor: urmila._id, actorName: urmila.name, subject: riya._id,  subjectName: riya.name,  tool: aws._id,      toolName: aws.name,      message: `${urmila.name} rejected ${riya.name}'s request for "${aws.name}"` },
   ]);
 
-  console.log("✅ Seed complete.");
-  console.log("   admin@accesstrail.dev  / Admin@123");
-  console.log("   arjun@accesstrail.dev  / Arjun@123  (owner: PostgreSQL, AWS)");
-  console.log("   meera@accesstrail.dev  / Meera@123  (owner: GitHub, Figma)");
-  console.log("   riya@accesstrail.dev   / Riya@123   (employee — intern leaving)");
-  console.log("   dev@accesstrail.dev    / Dev@123    (employee)");
+  console.log("\n✅  Seed complete.\n");
+  console.log("  admin@accesstrail.dev  / Admin@123   (admin)");
+  console.log("  urmila@accesstrail.dev / Urmila@123  (owner: PostgreSQL, AWS)");
+  console.log("  meera@accesstrail.dev  / Meera@123   (owner: GitHub, Figma, Slack)");
+  console.log("  riya@accesstrail.dev   / Riya@123    (employee — has expiring + overdue access)");
+  console.log("  dev@accesstrail.dev    / Dev@123     (employee — has pending requests)");
+  console.log("  priya@accesstrail.dev  / Priya@123   (employee — healthy access)\n");
+
   await mongoose.disconnect();
 }
 
-seed().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+seed().catch((err) => { console.error(err); process.exit(1); });
