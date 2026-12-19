@@ -5,11 +5,12 @@ import ApiError     from "../utils/ApiError.js";
 import User         from "../models/User.js";
 import writeAudit   from "../utils/auditHelper.js";
 
+const isProd = process.env.NODE_ENV === "production";
 const COOKIE_OPTS = {
-  httpOnly: true,                                        // not readable by JS
-  secure:   process.env.NODE_ENV === "production",       // HTTPS only in prod
-  sameSite: "lax",
-  maxAge:   7 * 24 * 60 * 60 * 1000,                    // 7 days
+  httpOnly: true,
+  secure:   isProd,
+  sameSite: isProd ? "none" : "lax",   // "none" required for cross-origin on Render
+  maxAge:   7 * 24 * 60 * 60 * 1000,
 };
 
 // POST /api/auth/login
@@ -49,9 +50,11 @@ export const me = asyncHandler(async (req, res) => {
   res.json({ success: true, data: req.user });
 });
 
+const CLEAR_COOKIE_OPTS = { httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax" };
+
 // POST /api/auth/logout
 export const logout = asyncHandler(async (_req, res) => {
-  res.clearCookie("token").json({ success: true, message: "Logged out" });
+  res.clearCookie("token", CLEAR_COOKIE_OPTS).json({ success: true, message: "Logged out" });
 });
 
 // PATCH /api/auth/password
@@ -73,5 +76,5 @@ export const changePassword = asyncHandler(async (req, res) => {
   });
 
   // Invalidate the current session so they must log in again
-  res.clearCookie("token").json({ success: true, message: "Password changed — please sign in again" });
+  res.clearCookie("token", CLEAR_COOKIE_OPTS).json({ success: true, message: "Password changed — please sign in again" });
 });

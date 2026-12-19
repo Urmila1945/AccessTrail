@@ -29,7 +29,7 @@ export default function Login() {
     } catch (err) {
       setError(
         err.response?.data?.error?.message ||
-          "Email or password did not match. Check your details and try again."
+          (err.code === "ERR_NETWORK" ? "Cannot reach the server. Make sure the backend is running." : "Email or password did not match. Check your details and try again.")
       );
     } finally {
       setLoading(false);
