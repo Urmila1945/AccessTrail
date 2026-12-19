@@ -23,10 +23,12 @@ import Audit from "./pages/Audit.jsx";
 
 function Layout({ children }) {
   return (
-    <>
+    <div className="flex min-h-screen bg-[#0b1120]">
       <Navbar />
-      <main>{children}</main>
-    </>
+      <main className="flex-1 ml-[68px] min-h-screen overflow-y-auto">
+        {children}
+      </main>
+    </div>
   );
 }
 
