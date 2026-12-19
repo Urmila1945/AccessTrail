@@ -1,0 +1,55 @@
+import "dotenv/config";
+import express from "express";
+import helmet from "helmet";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
+
+import connectDB from "./config/db.js";
+import errorHandler, { notFound } from "./middleware/errorHandler.js";
+
+import authRoutes from "./routes/authRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
+import toolRoutes from "./routes/toolRoutes.js";
+import requestRoutes from "./routes/requestRoutes.js";
+import accessRoutes from "./routes/accessRoutes.js";
+import offboardingRoutes from "./routes/offboardingRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
+import auditRoutes from "./routes/auditRoutes.js";
+
+const app = express();
+
+const corsOptions = {
+  origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(helmet({ crossOriginResourcePolicy: false }));
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions)); // handle preflight
+app.use(express.json());
+app.use(cookieParser());
+app.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 500 }));
+
+app.get("/api/health", (_req, res) =>
+  res.json({ success: true, data: { status: "ok" }, message: "AccessTrail server is running" })
+);
+
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/tools", toolRoutes);
+app.use("/api/requests", requestRoutes);
+app.use("/api/access", accessRoutes);
+app.use("/api/offboardings", offboardingRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/audit-logs", auditRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
+
+const port = process.env.PORT || 5000;
+connectDB().then(() =>
+  app.listen(port, () => console.log(`AccessTrail server listening on port ${port}`))
+);
