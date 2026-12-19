@@ -44,10 +44,11 @@ npm run dev
 | User | Email | Password | Role |
 |------|-------|----------|------|
 | Admin | admin@accesstrail.dev | Admin@123 | admin |
-| Arjun Sharma | arjun@accesstrail.dev | Arjun@123 | owner (PostgreSQL, AWS) |
-| Meera Nair | meera@accesstrail.dev | Meera@123 | owner (GitHub, Figma) |
+| Urmila Sharma | urmila@accesstrail.dev | Urmila@123 | owner (PostgreSQL, AWS) |
+| Meera Nair | meera@accesstrail.dev | Meera@123 | owner (GitHub, Figma, Slack) |
 | Riya Patel | riya@accesstrail.dev | Riya@123 | employee (intern) |
 | Dev Kumar | dev@accesstrail.dev | Dev@123 | employee |
+| Priya Singh | priya@accesstrail.dev | Priya@123 | employee |
 
 ## Frontend Routes
 | Route | Access |
@@ -110,6 +111,26 @@ JWT_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
 VITE_API_URL=http://localhost:5000/api
 ```
+
+## Docker Deployment
+
+1. Copy `.env.example` to `.env` and set `JWT_SECRET` to a unique random value. For example:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   ```
+2. Start the containers:
+   ```bash
+   docker compose up --build -d
+   ```
+3. Open `http://localhost` (or `http://localhost:<APP_PORT>` if you changed `APP_PORT`).
+   The API health check is at `/api/health`.
+4. On a new, empty database only, load the demo data:
+   ```bash
+   docker compose exec server node seed/seed.js
+   ```
+   **Warning:** this seed script deletes existing application records. Do not run it against a database containing data you need.
+
+For a public deployment, run Compose on a Docker host and expose only the configured client port. Set `NODE_ENV=production`, provide a strong `JWT_SECRET`, and terminate HTTPS at the host or its reverse proxy. Keep MongoDB and port `5000` private. The default MongoDB volume persists data on the Docker host; use a managed persistent MongoDB service if the host does not provide persistent volumes.
 
 ---
 <!-- CODE0_USAGE: document your Code0/AI usage here -->
