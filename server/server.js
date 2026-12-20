@@ -64,9 +64,18 @@ app.use(
   })
 );
 
+// Root route
+app.get("/", function (req, res) {
+  res.status(200).json({
+    success: true,
+    message: "AccessTrail API is running!",
+    health: "/api/health"
+  });
+});
+
 // Health check
 app.get("/api/health", function (req, res) {
-  res.json({
+  res.status(200).json({
     success: true,
     data: {
       status: "ok"
