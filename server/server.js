@@ -38,7 +38,7 @@ const corsOptions = {
       return cb(null, true);
     }
 
-    cb(new Error(`CORS: origin ${origin} not allowed`));
+    cb(new Error("CORS: origin " + origin + " not allowed"));
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
