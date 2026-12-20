@@ -1,6 +1,9 @@
-```javascript
+
 import dotenv from "dotenv";
-if (process.env.NODE_ENV !== "production") dotenv.config();
+
+if (process.env.NODE_ENV !== "production") {
+  dotenv.config();
+}
 
 import express from "express";
 import helmet from "helmet";
@@ -22,53 +25,55 @@ import auditRoutes from "./routes/auditRoutes.js";
 
 const app = express();
 
-// Trust Render's reverse proxy
+// Render reverse proxy configuration
 app.set("trust proxy", 1);
 
+// Frontend URL configuration
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-  process.env.CLIENT_URL,
+  process.env.CLIENT_URL
 ].filter(Boolean);
 
 const corsOptions = {
-  origin: (origin, cb) => {
-    // Allow server-to-server / curl requests and listed origins
+  origin: function (origin, cb) {
     if (!origin || allowedOrigins.includes(origin)) {
       return cb(null, true);
     }
 
-    cb(new Error("CORS: origin " + origin + " not allowed"));
+    return cb(new Error("CORS origin not allowed: " + origin));
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization"]
 };
 
+// Middleware
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors(corsOptions));
-app.options("*", cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
 
-// Rate limiting
+// Rate limiter
 app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 500,
     standardHeaders: true,
-    legacyHeaders: false,
+    legacyHeaders: false
   })
 );
 
 // Health check
-app.get("/api/health", (_req, res) =>
+app.get("/api/health", function (req, res) {
   res.json({
     success: true,
-    data: { status: "ok" },
-    message: "AccessTrail server is running",
-  })
-);
+    data: {
+      status: "ok"
+    },
+    message: "AccessTrail server is running"
+  });
+});
 
 // API routes
 app.use("/api/auth", authRoutes);
@@ -84,21 +89,21 @@ app.use("/api/audit-logs", auditRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-// Start server after MongoDB connects
+// Start server after MongoDB connection
 const PORT = process.env.PORT || 5000;
 
-const startServer = async () => {
+async function startServer() {
   try {
     await connectDB();
 
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(`AccessTrail server listening on port ${PORT}`);
+    app.listen(PORT, "0.0.0.0", function () {
+      console.log("AccessTrail server listening on port " + PORT);
     });
+
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);
   }
-};
+}
 
 startServer();
-```
